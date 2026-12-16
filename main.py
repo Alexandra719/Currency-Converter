@@ -1,4 +1,3 @@
-
 import tkinter as tk
 from tkinter import ttk, messagebox
 import urllib.request
@@ -9,22 +8,16 @@ from datetime import datetime
 import threading
 import queue
 
-# Fisierul in care salvam cursurile
 CACHE_FILE = Path(__file__).with_name("rates.json")
 
-# Adresa BNR
 URL = "https://curs.bnr.ro/nbrfxrates.xml"
 
-# Variabile globale
 rates_dict = {}
 rate_date = ""
 fetched_at = "Necunoscut"
 
 refresh_queue = queue.Queue()
 refresh_job = None
-
-
-# 1. Descarcam cursurile de la BNR
 
 def download_rates():
     request = urllib.request.Request(
@@ -57,8 +50,6 @@ def download_rates():
     return rates_dict_new, rate_date_new
 
 
-# 2. Salvam cursurile in JSON
-
 def save_rates(rates_dict, rate_date):
     data = {
         "date": rate_date,
@@ -70,7 +61,6 @@ def save_rates(rates_dict, rate_date):
         json.dump(data, file, indent=4)
 
 
-# 3. Citim cursurile salvate
 
 def load_saved_rates():
     with open(CACHE_FILE, "r", encoding="utf-8") as file:
@@ -87,8 +77,18 @@ def load_saved_rates():
         data.get("fetched_at", "Necunoscut")
     )
 
+def seconds_until_refresh(fetched_at):
+    try:
+        last_update = datetime.fromisoformat(fetched_at)
+        elapsed = (datetime.now() - last_update).total_seconds()
 
-# 4. Functia de conversie
+        remaining = 24 * 60 * 60 - elapsed
+
+        return max(0, remaining)
+
+    except (ValueError, TypeError):
+        return 0
+
 
 def convert_currency(amount, from_currency, to_currency):
     amount_in_ron = amount * rates_dict[from_currency]
@@ -97,8 +97,20 @@ def convert_currency(amount, from_currency, to_currency):
 
     return result
 
+def update_rates():
+    refresh_button.config(state="disabled")
 
-# 5. Descarcam cursurile intr-un thread separat
+    status_label.config(
+        text="Se actualizeaza cursurile..."
+    )
+
+    worker = threading.Thread(
+        target=refresh_worker,
+        daemon=True
+    )
+
+    worker.start()
+
 
 def refresh_worker():
     try:
@@ -118,24 +130,7 @@ def refresh_worker():
         refresh_queue.put(("error", str(error)))
 
 
-# 6. Pornim actualizarea cursurilor
 
-def update_rates():
-    refresh_button.config(state="disabled")
-
-    status_label.config(
-        text="Se actualizeaza cursurile..."
-    )
-
-    worker = threading.Thread(
-        target=refresh_worker,
-        daemon=True
-    )
-
-    worker.start()
-
-
-# 7. Verificam rezultatul descarcarii
 
 def check_refresh_result():
     global rates_dict, rate_date, fetched_at, refresh_job
@@ -167,7 +162,6 @@ def check_refresh_result():
 
         refresh_button.config(state="normal")
 
-        # Programam urmatoarea actualizare peste 24 de ore
         if refresh_job is not None:
             window.after_cancel(refresh_job)
 
@@ -182,7 +176,6 @@ def check_refresh_result():
     window.after(100, check_refresh_result)
 
 
-# 8. Calculam conversia
 
 def calculate():
     try:
@@ -213,6 +206,8 @@ def calculate():
                 to_value
             )
 
+            result = round(result, 4)
+
             result_label.config(
                 text=f"Rezultat: {result:.4f} {to_value}"
             )
@@ -224,7 +219,6 @@ def calculate():
 
 
 
-# 9. Cream fereastra
 
 window = tk.Tk()
 window.title("Currency Converter")
@@ -232,7 +226,6 @@ window.geometry("520x650")
 window.resizable(False, False)
 window.configure(bg="#F3F6FC")
 
-# Stiluri
 style = ttk.Style()
 style.theme_use("clam")
 
@@ -252,7 +245,6 @@ style.map(
     selectforeground=[("readonly", "#24344D")]
 )
 
-# 10. Incarcam cursurile salvate
 
 try:
     if CACHE_FILE.exists():
@@ -264,7 +256,6 @@ except Exception:
     fetched_at = "Necunoscut"
 
 
-# 11. Titlul aplicatiei
 
 header = tk.Frame(window, bg="#F3F6FC")
 header.pack(fill="x", pady=(30, 20))
@@ -288,7 +279,6 @@ subtitle = tk.Label(
 subtitle.pack(pady=5)
 
 
-# 12. Cardul principal
 
 card = tk.Frame(
     window,
@@ -298,8 +288,6 @@ card = tk.Frame(
 )
 card.pack(padx=35, fill="both", expand=True)
 
-
-# 13. Introducerea sumei
 
 amount_label = tk.Label(
     card,
@@ -323,7 +311,6 @@ amount_entry = tk.Entry(
 amount_entry.pack(fill="x", padx=25, ipady=12)
 
 
-# 14. Selectarea monedelor
 
 currency_frame = tk.Frame(card, bg="white")
 currency_frame.pack(fill="x", padx=25, pady=25)
@@ -374,8 +361,6 @@ if "RON" in rates_dict:
     to_currency.set("RON")
 
 
-# 15. Butonul Convert
-
 convert_button = tk.Button(
     card,
     text="Convert",
@@ -391,8 +376,6 @@ convert_button = tk.Button(
 )
 convert_button.pack(fill="x", padx=25, pady=(5, 15), ipady=12)
 
-
-# 16. Zona rezultatului
 
 result_frame = tk.Frame(
     card,
@@ -418,9 +401,6 @@ result_label = tk.Label(
 )
 result_label.pack(pady=(0, 15))
 
-
-# 17. Butonul Refresh rates
-
 refresh_button = tk.Button(
     card,
     text="↻  Refresh rates",
@@ -436,8 +416,6 @@ refresh_button = tk.Button(
 )
 refresh_button.pack(pady=15)
 
-
-# 18. Ultima actualizare
 
 if fetched_at != "Necunoscut":
     status_text = f"Last update: {fetched_at}"
@@ -456,16 +434,25 @@ status_label = tk.Label(
 status_label.pack(pady=15)
 
 
-# 19. Verificam rezultatul descarcarii
 
 window.after(100, check_refresh_result)
 
+if not rates_dict:
+    update_rates()
+else:
+    remaining_seconds = seconds_until_refresh(fetched_at)
 
-# 20. Actualizam cursurile la pornire
+    status_label.config(
+        text=f"Ultima actualizare: {fetched_at}"
+    )
 
-update_rates()
-
-
-# 21. Pornim aplicatia
+    if remaining_seconds == 0:
+        update_rates()
+    else:
+        refresh_job = window.after(
+            int(remaining_seconds * 1000),
+            update_rates
+        )
 
 window.mainloop()
+
